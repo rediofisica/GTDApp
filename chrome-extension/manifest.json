@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "GTD Workspace - Ver más tarde",
+  "version": "1.0.0",
+  "description": "Guarda la página actual o cualquier enlace en la sección Ver más tarde de tu GTD Workspace.",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "https://*/*",
+    "http://localhost/*"
+  ],
+  "icons": {
+    "16": "icon.png",
+    "48": "icon.png",
+    "128": "icon.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Guardar en GTD Ver más tarde",
+    "default_icon": "icon.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}
