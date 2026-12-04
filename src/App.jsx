@@ -6,7 +6,7 @@ import {
   Inbox, Kanban, CheckCircle2, Plus, Search,
   Moon, Sun, LogOut, Key, FolderPlus, Calendar, Trash2, Edit3, Check, X, SlidersHorizontal,
   Maximize2, Minimize2, Bookmark, BookmarkCheck, ExternalLink, Copy, RotateCcw,
-  FolderArchive, Link2, EyeOff, Archive, CheckCheck, Folder, Play
+  FolderArchive, Link2, EyeOff, Archive, CheckCheck, Folder, Play, CalendarPlus, Loader2
 } from 'lucide-react';
 
 const ALL_STATUSES = [
@@ -75,6 +75,20 @@ export default function App() {
   const [linkSearch, setLinkSearch] = useState('');
   const [copiedLinkId, setCopiedLinkId] = useState(null);
 
+  // Google Calendar state
+  const [googleProviderToken, setGoogleProviderToken] = useState(() =>
+    localStorage.getItem('google_provider_token') || ''
+  );
+  const [calendarTask, setCalendarTask] = useState(null);
+  const [calendarForm, setCalendarForm] = useState({
+    date: new Date().toISOString().slice(0, 10),
+    time: '09:00',
+    duration: '60',
+    allDay: false
+  });
+  const [calendarSending, setCalendarSending] = useState(false);
+  const [calendarFeedback, setCalendarFeedback] = useState(null);
+
   useEffect(() => {
     const root = document.documentElement;
     if (darkMode) {
@@ -89,11 +103,19 @@ export default function App() {
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
+      if (session?.provider_token) {
+        setGoogleProviderToken(session.provider_token);
+        localStorage.setItem('google_provider_token', session.provider_token);
+      }
       setLoading(false);
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
+      if (session?.provider_token) {
+        setGoogleProviderToken(session.provider_token);
+        localStorage.setItem('google_provider_token', session.provider_token);
+      }
     });
 
     return () => subscription.unsubscribe();
@@ -157,12 +179,143 @@ export default function App() {
   const handleGoogleLogin = async () => {
     await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: window.location.origin }
+      options: {
+        redirectTo: window.location.origin,
+        scopes: 'https://www.googleapis.com/auth/calendar.events'
+      }
+    });
+  };
+
+  const handleAuthorizeCalendar = async () => {
+    await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin,
+        scopes: 'https://www.googleapis.com/auth/calendar.events',
+        queryParams: { access_type: 'offline', prompt: 'consent' }
+      }
     });
   };
 
   const handleLogout = async () => {
+    localStorage.removeItem('google_provider_token');
+    setGoogleProviderToken('');
     await supabase.auth.signOut();
+  };
+
+  const openCalendarModal = (task) => {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const nextHour = String((now.getHours() + 1) % 24).padStart(2, '0');
+
+    setCalendarTask(task);
+    setCalendarForm({
+      date: `${yyyy}-${mm}-${dd}`,
+      time: `${nextHour}:00`,
+      duration: '60',
+      allDay: false
+    });
+    setCalendarFeedback(null);
+  };
+
+  const handleSendToGoogleCalendar = async (e) => {
+    e.preventDefault();
+    if (!calendarTask) return;
+
+    const token = session?.provider_token || googleProviderToken;
+    if (!token) {
+      setCalendarFeedback({
+        type: 'auth',
+        text: 'Necesitas autorizar el acceso a Google Calendar para crear eventos automáticamente.'
+      });
+      return;
+    }
+
+    setCalendarSending(true);
+    setCalendarFeedback(null);
+
+    try {
+      const ctxName = contextMap[calendarTask.context_id];
+      const prjName = projectMap[calendarTask.project_id];
+      const metaLine = [
+        ctxName ? `@${ctxName}` : null,
+        prjName ? `Proyecto: ${prjName}` : null,
+        `Estado GTD: ${calendarTask.status}`
+      ]
+        .filter(Boolean)
+        .join(' · ');
+
+      const descriptionParts = [calendarTask.description, metaLine].filter(Boolean);
+
+      let eventPayload;
+      if (calendarForm.allDay) {
+        const startDate = new Date(`${calendarForm.date}T00:00:00`);
+        const endDate = new Date(startDate);
+        endDate.setDate(endDate.getDate() + 1);
+        const endStr = `${endDate.getFullYear()}-${String(endDate.getMonth() + 1).padStart(2, '0')}-${String(endDate.getDate()).padStart(2, '0')}`;
+
+        eventPayload = {
+          summary: calendarTask.title,
+          description: descriptionParts.join('\n\n'),
+          start: { date: calendarForm.date },
+          end: { date: endStr }
+        };
+      } else {
+        const startDate = new Date(`${calendarForm.date}T${calendarForm.time}:00`);
+        const endDate = new Date(startDate.getTime() + Number(calendarForm.duration) * 60000);
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+        eventPayload = {
+          summary: calendarTask.title,
+          description: descriptionParts.join('\n\n'),
+          start: { dateTime: startDate.toISOString(), timeZone },
+          end: { dateTime: endDate.toISOString(), timeZone }
+        };
+      }
+
+      const response = await fetch(
+        'https://www.googleapis.com/calendar/v3/calendars/primary/events',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(eventPayload)
+        }
+      );
+
+      const data = await response.json();
+
+      if (response.status === 401 || response.status === 403) {
+        localStorage.removeItem('google_provider_token');
+        setGoogleProviderToken('');
+        setCalendarFeedback({
+          type: 'auth',
+          text: 'El permiso o token de Google Calendar ha caducado. Vuelve a autorizarlo para continuar.'
+        });
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(data.error?.message || 'No se pudo crear el evento en Google Calendar');
+      }
+
+      setCalendarFeedback({
+        type: 'success',
+        text: 'Evento creado en tu Google Calendar.',
+        link: data.htmlLink
+      });
+    } catch (err) {
+      setCalendarFeedback({
+        type: 'error',
+        text: err.message
+      });
+    } finally {
+      setCalendarSending(false);
+    }
   };
 
   // Active / Archived subsets
@@ -976,6 +1129,13 @@ export default function App() {
                                       {isExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
                                     </button>
                                     <button
+                                      onClick={() => openCalendarModal(task)}
+                                      className="p-1.5 text-slate-400 hover:text-sky-500 rounded-lg active:bg-slate-100 dark:active:bg-slate-800 transition"
+                                      title="Enviar a Google Calendar"
+                                    >
+                                      <CalendarPlus className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
                                       onClick={() => openTaskModal(task)}
                                       className="p-1.5 text-slate-400 hover:text-indigo-500 rounded-lg active:bg-slate-100 dark:active:bg-slate-800"
                                       title="Editar tarea"
@@ -1782,6 +1942,143 @@ export default function App() {
                 {apiKey ? `${window.location.origin}/api/mcp?key=${apiKey}` : 'Generando URL...'}
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Google Calendar Quick Selector Modal */}
+      {calendarTask && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4 z-50">
+          <div className="bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-base sm:text-lg flex items-center gap-2">
+                <CalendarPlus className="w-5 h-5 text-sky-500" />
+                <span>Enviar a Google Calendar</span>
+              </h3>
+              <button
+                onClick={() => setCalendarTask(null)}
+                className="p-1 text-slate-400 hover:text-slate-200"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/60">
+              <p className="text-xs text-slate-400 mb-0.5">Tarea seleccionada</p>
+              <p className="font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
+                {calendarTask.title}
+              </p>
+            </div>
+
+            {calendarFeedback && (
+              <div
+                className={`p-3 rounded-xl text-xs space-y-2 border ${
+                  calendarFeedback.type === 'success'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+                }`}
+              >
+                <p>{calendarFeedback.text}</p>
+                {calendarFeedback.link && (
+                  <a
+                    href={calendarFeedback.link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold underline"
+                  >
+                    Ver evento en Google Calendar <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+                {calendarFeedback.type === 'auth' && (
+                  <button
+                    type="button"
+                    onClick={handleAuthorizeCalendar}
+                    className="w-full py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition"
+                  >
+                    Autorizar Google Calendar
+                  </button>
+                )}
+              </div>
+            )}
+
+            <form onSubmit={handleSendToGoogleCalendar} className="space-y-3.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-medium">Fecha del evento</label>
+                <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={calendarForm.allDay}
+                    onChange={e => setCalendarForm({ ...calendarForm, allDay: e.target.checked })}
+                    className="rounded accent-indigo-600"
+                  />
+                  <span>Todo el día</span>
+                </label>
+              </div>
+
+              <input
+                type="date"
+                required
+                value={calendarForm.date}
+                onChange={e => setCalendarForm({ ...calendarForm, date: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm outline-none focus:ring-2 ring-indigo-500"
+              />
+
+              {!calendarForm.allDay && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Hora de inicio</label>
+                    <input
+                      type="time"
+                      required
+                      value={calendarForm.time}
+                      onChange={e => setCalendarForm({ ...calendarForm, time: e.target.value })}
+                      className="w-full px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm outline-none focus:ring-2 ring-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Duración</label>
+                    <select
+                      value={calendarForm.duration}
+                      onChange={e => setCalendarForm({ ...calendarForm, duration: e.target.value })}
+                      className="w-full px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm outline-none"
+                    >
+                      <option value="15">15 min</option>
+                      <option value="30">30 min</option>
+                      <option value="60">1 hora</option>
+                      <option value="90">1 h 30 min</option>
+                      <option value="120">2 horas</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCalendarTask(null)}
+                  className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-slate-800"
+                >
+                  Cerrar
+                </button>
+                <button
+                  type="submit"
+                  disabled={calendarSending}
+                  className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-medium flex items-center justify-center gap-1.5 transition"
+                >
+                  {calendarSending ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Enviando...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CalendarPlus className="w-4 h-4" />
+                      <span>Crear evento</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
