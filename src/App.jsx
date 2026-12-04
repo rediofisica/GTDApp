@@ -94,6 +94,7 @@ export default function App() {
     allDay: false
   });
   const [calendarSending, setCalendarSending] = useState(false);
+  const [calendarSyncing, setCalendarSyncing] = useState(false);
   const [calendarFeedback, setCalendarFeedback] = useState(null);
 
   useEffect(() => {
@@ -210,6 +211,108 @@ export default function App() {
     await supabase.auth.signOut();
   };
 
+  const extractCalendarEventId = (saved) => {
+    if (!saved) return null;
+    if (typeof saved === 'object' && saved.eventId) return saved.eventId;
+    const link = typeof saved === 'string' ? saved : saved.link;
+    if (!link) return null;
+    try {
+      const eid = new URL(link).searchParams.get('eid');
+      if (eid) {
+        const decoded = atob(eid.replace(/-/g, '+').replace(/_/g, '/'));
+        return decoded.split(' ')[0] || null;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  };
+
+  const syncCalendarEvent = async (taskId, savedEntry) => {
+    const eventId = extractCalendarEventId(savedEntry);
+    const token = session?.provider_token || googleProviderToken;
+    if (!eventId || !token) return;
+
+    setCalendarSyncing(true);
+    try {
+      const response = await fetch(
+        `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventId)}`,
+        {
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      );
+
+      if (response.status === 401 || response.status === 403) {
+        localStorage.removeItem('google_provider_token');
+        setGoogleProviderToken('');
+        setCalendarFeedback({
+          type: 'auth',
+          text: 'El token de Google Calendar caducó. Autoriza de nuevo para sincronizar los cambios.'
+        });
+        return;
+      }
+
+      if (response.status === 404) {
+        setCalendarFeedback({
+          type: 'error',
+          text: 'Este evento ya no existe en tu Google Calendar (fue eliminado).'
+        });
+        return;
+      }
+
+      if (!response.ok) return;
+
+      const data = await response.json();
+      if (data.status === 'cancelled') {
+        setCalendarFeedback({
+          type: 'error',
+          text: 'Este evento fue cancelado o eliminado en Google Calendar.'
+        });
+        return;
+      }
+
+      let updatedInfo = {
+        ...(typeof savedEntry === 'object' ? savedEntry : { link: savedEntry }),
+        eventId: data.id || eventId,
+        link: data.htmlLink || (typeof savedEntry === 'string' ? savedEntry : savedEntry.link)
+      };
+
+      if (data.start?.date) {
+        updatedInfo.allDay = true;
+        updatedInfo.date = data.start.date;
+        updatedInfo.time = '';
+        updatedInfo.duration = '';
+      } else if (data.start?.dateTime) {
+        const startDt = new Date(data.start.dateTime);
+        const yyyy = startDt.getFullYear();
+        const mm = String(startDt.getMonth() + 1).padStart(2, '0');
+        const dd = String(startDt.getDate()).padStart(2, '0');
+        const hh = String(startDt.getHours()).padStart(2, '0');
+        const min = String(startDt.getMinutes()).padStart(2, '0');
+
+        let durationMin = 60;
+        if (data.end?.dateTime) {
+          durationMin = Math.max(1, Math.round((new Date(data.end.dateTime) - startDt) / 60000));
+        }
+
+        updatedInfo.allDay = false;
+        updatedInfo.date = `${yyyy}-${mm}-${dd}`;
+        updatedInfo.time = `${hh}:${min}`;
+        updatedInfo.duration = String(durationMin);
+      }
+
+      setCalendarLinks(prev => {
+        const updated = { ...prev, [taskId]: updatedInfo };
+        localStorage.setItem('gtd_calendar_links', JSON.stringify(updated));
+        return updated;
+      });
+    } catch {
+      // Keep cached data if offline or network error
+    } finally {
+      setCalendarSyncing(false);
+    }
+  };
+
   const openCalendarModal = (task) => {
     const now = new Date();
     const yyyy = now.getFullYear();
@@ -225,6 +328,10 @@ export default function App() {
       allDay: false
     });
     setCalendarFeedback(null);
+
+    if (calendarLinks[task.id]) {
+      syncCalendarEvent(task.id, calendarLinks[task.id]);
+    }
   };
 
   const handleSendToGoogleCalendar = async (e) => {
@@ -312,6 +419,7 @@ export default function App() {
 
       if (data.htmlLink) {
         const eventInfo = {
+          eventId: data.id,
           link: data.htmlLink,
           date: calendarForm.date,
           time: calendarForm.time,
@@ -2038,9 +2146,17 @@ export default function App() {
                 <div className="space-y-4">
                   <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/80 space-y-3">
                     <div className="space-y-1">
-                      <p className="text-xs text-emerald-700 dark:text-emerald-300 font-medium">
-                        Evento programado en Google Calendar:
-                      </p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs text-emerald-700 dark:text-emerald-300 font-medium">
+                          Evento programado en Google Calendar:
+                        </p>
+                        {calendarSyncing && (
+                          <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            <span>Sincronizando...</span>
+                          </span>
+                        )}
+                      </div>
                       {formattedDate && (
                         <div className="text-xs text-slate-700 dark:text-slate-200 space-y-0.5 pt-0.5">
                           <p className="font-semibold capitalize flex items-center gap-1.5">
@@ -2065,6 +2181,21 @@ export default function App() {
                       <ExternalLink className="w-4 h-4" />
                     </a>
                   </div>
+
+                  {calendarFeedback && (
+                    <div className="p-3 rounded-xl text-xs space-y-2 border bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300">
+                      <p>{calendarFeedback.text}</p>
+                      {calendarFeedback.type === 'auth' && (
+                        <button
+                          type="button"
+                          onClick={handleAuthorizeCalendar}
+                          className="w-full py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition"
+                        >
+                          Autorizar Google Calendar
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-between gap-2 pt-1">
                     <button
