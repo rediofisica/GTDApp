@@ -1770,6 +1770,18 @@ export default function App() {
                 {apiKey || 'Generando clave...'}
               </div>
             </div>
+
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Conector MCP remoto para gemini.google.com
+              </label>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Copia esta URL y añádela en <code className="text-indigo-400">gemini.google.com</code> → Ajustes → Aplicaciones conectadas → <strong>+ Personalizado</strong>:
+              </p>
+              <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 font-mono text-xs break-all select-all">
+                {apiKey ? `${window.location.origin}/api/mcp?key=${apiKey}` : 'Generando URL...'}
+              </div>
+            </div>
           </div>
         </div>
       )}

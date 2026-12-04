@@ -21,6 +21,8 @@ export default defineConfig(({ mode }) => {
                 handlerModule = await import('./api/gemini-voice.js');
               } else if (urlPath === '/api/gemini-tasks') {
                 handlerModule = await import('./api/gemini-tasks.js');
+              } else if (urlPath === '/api/mcp') {
+                handlerModule = await import('./api/mcp.js');
               } else {
                 return next();
               }
