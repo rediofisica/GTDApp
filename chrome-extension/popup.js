@@ -17,7 +17,12 @@ function showStatus(type, message) {
 }
 
 function normalizeBaseUrl(rawUrl) {
-  return rawUrl.trim().replace(/\/+$/, '');
+  const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return trimmed;
+  }
 }
 
 async function init() {

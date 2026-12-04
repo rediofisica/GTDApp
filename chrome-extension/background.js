@@ -33,7 +33,10 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (!targetUrl) return;
 
   try {
-    const baseUrl = gtdAppUrl.trim().replace(/\/+$/, '');
+    let baseUrl = gtdAppUrl.trim().replace(/\/+$/, '');
+    try {
+      baseUrl = new URL(baseUrl).origin;
+    } catch {}
     const res = await fetch(`${baseUrl}/api/links`, {
       method: 'POST',
       headers: {
