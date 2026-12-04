@@ -2,20 +2,37 @@ import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
-function toggleCheckboxAtLine(markdown, lineNumber) {
+function toggleNthCheckbox(markdown, targetIndex) {
   const lines = markdown.split('\n');
-  const idx = lineNumber - 1;
-  if (idx < 0 || idx >= lines.length) return markdown;
+  let currentIndex = 0;
+  let inCodeBlock = false;
 
-  lines[idx] = lines[idx].replace(
-    /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/,
-    (_, prefix, state, suffix) => `${prefix}${state === ' ' ? 'x' : ' '}${suffix}`
-  );
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trimStart();
+    if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) {
+      inCodeBlock = !inCodeBlock;
+      continue;
+    }
+    if (inCodeBlock) continue;
+
+    const match = lines[i].match(/^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\](?:\s|$).*)$/);
+    if (match) {
+      if (currentIndex === targetIndex) {
+        const nextState = match[2] === ' ' ? 'x' : ' ';
+        lines[i] = `${match[1]}${nextState}${match[3]}`;
+        break;
+      }
+      currentIndex++;
+    }
+  }
+
   return lines.join('\n');
 }
 
 export default function MarkdownRenderer({ content, className = '', onToggleContent }) {
   if (!content) return null;
+
+  let checkboxIndex = 0;
 
   return (
     <div className={`text-xs text-slate-600 dark:text-slate-300 leading-relaxed break-words space-y-1.5 ${className}`}>
@@ -56,7 +73,8 @@ export default function MarkdownRenderer({ content, className = '', onToggleCont
           },
           input: ({ node, disabled, ...props }) => {
             if (props.type === 'checkbox') {
-              const isInteractive = Boolean(onToggleContent && node?.position?.start?.line);
+              const currentIndex = checkboxIndex++;
+              const isInteractive = Boolean(onToggleContent);
               return (
                 <input
                   {...props}
@@ -67,7 +85,7 @@ export default function MarkdownRenderer({ content, className = '', onToggleCont
                   onClick={(e) => e.stopPropagation()}
                   onChange={() => {
                     if (isInteractive) {
-                      onToggleContent(toggleCheckboxAtLine(content, node.position.start.line));
+                      onToggleContent(toggleNthCheckbox(content, currentIndex));
                     }
                   }}
                 />
