@@ -51,6 +51,7 @@ export default function App() {
   const carouselRef = useRef(null);
   const [activeCarouselCol, setActiveCarouselCol] = useState(0);
   const [expandedTaskId, setExpandedTaskId] = useState(null);
+  const [expandedColumnId, setExpandedColumnId] = useState(null);
 
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
@@ -1150,59 +1151,93 @@ export default function App() {
 
         {activeView === 'kanban' && (
           <div>
-            <div className="flex lg:hidden items-center gap-1.5 overflow-x-auto no-scrollbar pb-2.5 px-1">
-              {visibleColumns.map((col, idx) => {
-                const count = filteredAndSortedTasks.filter(t => t.status === col.id).length;
-                const isCurrent = activeCarouselCol === idx;
-                return (
-                  <button
-                    key={col.id}
-                    onClick={() => scrollToColumn(idx)}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium shrink-0 transition ${
-                      isCurrent
-                        ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800'
-                    }`}
-                  >
-                    <span className={`w-2 h-2 rounded-full ${col.dot}`} />
-                    <span>{col.label}</span>
-                    <span className="opacity-75">({count})</span>
-                  </button>
-                );
-              })}
-            </div>
+            {!expandedColumnId && (
+              <div className="flex lg:hidden items-center gap-1.5 overflow-x-auto no-scrollbar pb-2.5 px-1">
+                {visibleColumns.map((col, idx) => {
+                  const count = filteredAndSortedTasks.filter(t => t.status === col.id).length;
+                  const isCurrent = activeCarouselCol === idx;
+                  return (
+                    <button
+                      key={col.id}
+                      onClick={() => scrollToColumn(idx)}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium shrink-0 transition ${
+                        isCurrent
+                          ? 'bg-indigo-600 text-white shadow-sm'
+                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800'
+                      }`}
+                    >
+                      <span className={`w-2 h-2 rounded-full ${col.dot}`} />
+                      <span>{col.label}</span>
+                      <span className="opacity-75">({count})</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             <div
               ref={carouselRef}
               onScroll={handleCarouselScroll}
-              className="flex lg:grid lg:grid-cols-5 gap-3.5 overflow-x-auto lg:overflow-visible snap-x snap-mandatory no-scrollbar pb-4"
+              className={
+                expandedColumnId
+                  ? 'flex flex-col w-full pb-4'
+                  : 'flex lg:grid lg:grid-cols-5 gap-3.5 overflow-x-auto lg:overflow-visible snap-x snap-mandatory no-scrollbar pb-4'
+              }
             >
-              {visibleColumns.map((col, colIndex) => {
+              {(expandedColumnId
+                ? visibleColumns.filter(col => col.id === expandedColumnId)
+                : visibleColumns
+              ).map((col, colIndex) => {
                 const colTasks = filteredAndSortedTasks.filter(t => t.status === col.id);
-                const isRightCol = colIndex >= 3;
+                const isColExpanded = expandedColumnId === col.id;
+                const isRightCol = !isColExpanded && colIndex >= 3;
 
                 return (
                   <div
                     key={col.id}
                     onDragOver={e => e.preventDefault()}
                     onDrop={e => handleDrop(e, col.id)}
-                    className="w-[86vw] sm:w-[340px] lg:w-auto shrink-0 snap-center bg-slate-200/70 dark:bg-slate-900/70 rounded-2xl p-3 flex flex-col min-h-[65vh] border border-slate-200/80 dark:border-slate-800/80"
+                    className={`${
+                      isColExpanded
+                        ? 'w-full'
+                        : 'w-[86vw] sm:w-[340px] lg:w-auto shrink-0 snap-center'
+                    } bg-slate-200/70 dark:bg-slate-900/70 rounded-2xl p-3 flex flex-col min-h-[65vh] border border-slate-200/80 dark:border-slate-800/80`}
                   >
-                    <div className={`flex items-center justify-between pb-2.5 mb-3 border-b-2 ${col.color}`}>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-sm">{col.label}</span>
+                    <div className={`flex items-center justify-between gap-2 pb-2.5 mb-3 border-b-2 ${col.color}`}>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedColumnId(isColExpanded ? null : col.id)}
+                        className="flex items-center gap-2 text-left group/colheader cursor-pointer"
+                        title={isColExpanded ? 'Volver a mostrar las 5 columnas' : `Ampliar columna ${col.label} a pantalla completa`}
+                      >
+                        <span className="font-semibold text-sm group-hover/colheader:text-indigo-600 dark:group-hover/colheader:text-indigo-400 transition">
+                          {col.label}
+                        </span>
                         <span className="text-xs px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 font-medium">
                           {colTasks.length}
                         </span>
-                      </div>
-                      <button
-                        onClick={() => openTaskModal(null, col.id)}
-                        className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-white dark:bg-slate-800 hover:bg-indigo-600 dark:hover:bg-indigo-600 text-slate-700 dark:text-slate-200 hover:text-white dark:hover:text-white border border-slate-300 dark:border-slate-700 font-medium transition shadow-xs active:scale-95"
-                        title={`Añadir tarea a ${col.label}`}
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span className="text-[11px] font-semibold">Añadir</span>
                       </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          onClick={() => openTaskModal(null, col.id)}
+                          className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-white dark:bg-slate-800 hover:bg-indigo-600 dark:hover:bg-indigo-600 text-slate-700 dark:text-slate-200 hover:text-white dark:hover:text-white border border-slate-300 dark:border-slate-700 font-medium transition shadow-xs active:scale-95"
+                          title={`Añadir tarea a ${col.label}`}
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span className="text-[11px] font-semibold">Añadir</span>
+                        </button>
+                        {isColExpanded && (
+                          <button
+                            type="button"
+                            onClick={() => setExpandedColumnId(null)}
+                            className="flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition shadow-xs active:scale-95"
+                            title="Cerrar columna ampliada y volver a las 5 columnas"
+                          >
+                            <Minimize2 className="w-3.5 h-3.5" />
+                            <span className="text-[11px] font-semibold">Ver todas</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     <div className="space-y-2.5 flex-1 relative">
@@ -1229,7 +1264,9 @@ export default function App() {
                               className={`bg-white dark:bg-slate-900 rounded-xl border transition-all duration-200 cursor-pointer flex flex-col justify-between gap-3 ${
                                 isExpanded
                                   ? `p-4 shadow-2xl ring-2 ring-indigo-500/70 border-indigo-500 relative z-30 ${
-                                      isRightCol
+                                      isColExpanded
+                                        ? 'w-full'
+                                        : isRightCol
                                         ? 'lg:w-[145%] lg:min-w-[320px] lg:max-w-md lg:-translate-x-[31%]'
                                         : 'lg:w-[145%] lg:min-w-[320px] lg:max-w-md'
                                     }`
