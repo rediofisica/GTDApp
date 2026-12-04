@@ -311,8 +311,15 @@ export default function App() {
       }
 
       if (data.htmlLink) {
+        const eventInfo = {
+          link: data.htmlLink,
+          date: calendarForm.date,
+          time: calendarForm.time,
+          duration: calendarForm.duration,
+          allDay: calendarForm.allDay
+        };
         setCalendarLinks(prev => {
-          const updated = { ...prev, [calendarTask.id]: data.htmlLink };
+          const updated = { ...prev, [calendarTask.id]: eventInfo };
           localStorage.setItem('gtd_calendar_links', JSON.stringify(updated));
           return updated;
         });
@@ -2002,49 +2009,90 @@ export default function App() {
               </p>
             </div>
 
-            {calendarLinks[calendarTask.id] ? (
-              <div className="space-y-4">
-                <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/80 space-y-2.5">
-                  <p className="text-xs text-emerald-700 dark:text-emerald-300 font-medium">
-                    Esta tarea ya tiene un evento asociado en tu Google Calendar.
-                  </p>
-                  <a
-                    href={calendarLinks[calendarTask.id]}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition shadow-xs"
-                  >
-                    <span>Abrir evento en Google Calendar</span>
-                    <ExternalLink className="w-4 h-4" />
-                  </a>
-                </div>
+            {calendarLinks[calendarTask.id] ? (() => {
+              const savedEvent = typeof calendarLinks[calendarTask.id] === 'string'
+                ? { link: calendarLinks[calendarTask.id] }
+                : calendarLinks[calendarTask.id];
 
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCalendarLinks(prev => {
-                        const updated = { ...prev };
-                        delete updated[calendarTask.id];
-                        localStorage.setItem('gtd_calendar_links', JSON.stringify(updated));
-                        return updated;
-                      });
-                      setCalendarFeedback(null);
-                    }}
-                    className="px-3 py-2 rounded-xl text-xs text-slate-500 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition"
-                  >
-                    Desvincular evento
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCalendarTask(null)}
-                    className="px-4 py-2 rounded-xl text-sm bg-slate-100 dark:bg-slate-800 font-medium"
-                  >
-                    Cerrar
-                  </button>
+              let formattedDate = '';
+              let formattedTime = '';
+              if (savedEvent.date) {
+                const parsedDate = new Date(`${savedEvent.date}T00:00:00`);
+                formattedDate = parsedDate.toLocaleDateString('es-ES', {
+                  weekday: 'long',
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric'
+                });
+                if (savedEvent.allDay) {
+                  formattedTime = 'Todo el día';
+                } else if (savedEvent.time) {
+                  const startDt = new Date(`${savedEvent.date}T${savedEvent.time}:00`);
+                  const endDt = new Date(startDt.getTime() + Number(savedEvent.duration || 60) * 60000);
+                  const endStr = `${String(endDt.getHours()).padStart(2, '0')}:${String(endDt.getMinutes()).padStart(2, '0')}`;
+                  formattedTime = `${savedEvent.time} – ${endStr} (${savedEvent.duration || 60} min)`;
+                }
+              }
+
+              return (
+                <div className="space-y-4">
+                  <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/80 space-y-3">
+                    <div className="space-y-1">
+                      <p className="text-xs text-emerald-700 dark:text-emerald-300 font-medium">
+                        Evento programado en Google Calendar:
+                      </p>
+                      {formattedDate && (
+                        <div className="text-xs text-slate-700 dark:text-slate-200 space-y-0.5 pt-0.5">
+                          <p className="font-semibold capitalize flex items-center gap-1.5">
+                            <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <span>{formattedDate}</span>
+                          </p>
+                          {formattedTime && (
+                            <p className="text-slate-600 dark:text-slate-300 pl-5">
+                              🕒 {formattedTime}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <a
+                      href={savedEvent.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition shadow-xs"
+                    >
+                      <span>Abrir evento en Google Calendar</span>
+                      <ExternalLink className="w-4 h-4" />
+                    </a>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCalendarLinks(prev => {
+                          const updated = { ...prev };
+                          delete updated[calendarTask.id];
+                          localStorage.setItem('gtd_calendar_links', JSON.stringify(updated));
+                          return updated;
+                        });
+                        setCalendarFeedback(null);
+                      }}
+                      className="px-3 py-2 rounded-xl text-xs text-slate-500 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition"
+                    >
+                      Desvincular evento
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCalendarTask(null)}
+                      className="px-4 py-2 rounded-xl text-sm bg-slate-100 dark:bg-slate-800 font-medium"
+                    >
+                      Cerrar
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ) : (
+              );
+            })() : (
               <>
                 {calendarFeedback && (
                   <div
