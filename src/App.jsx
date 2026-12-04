@@ -260,6 +260,26 @@ export default function App() {
     }
   };
 
+  const handleDescriptionChange = async (taskId, newDescription) => {
+    const previousTasks = [...tasks];
+    setTasks(prev =>
+      prev.map(t => (t.id === taskId ? { ...t, description: newDescription } : t))
+    );
+
+    const { data, error } = await supabase
+      .from('tasks')
+      .update({ description: newDescription })
+      .eq('id', taskId)
+      .select()
+      .single();
+
+    if (error) {
+      setTasks(previousTasks);
+    } else if (data) {
+      setTasks(prev => prev.map(t => (t.id === data.id ? data : t)));
+    }
+  };
+
   const handleDeleteTask = async (taskId) => {
     const { error } = await supabase.from('tasks').delete().eq('id', taskId);
     if (!error) {
@@ -836,6 +856,7 @@ export default function App() {
                     contextName={contextMap[task.context_id]}
                     projectName={projectMap[task.project_id]}
                     onStatusChange={handleStatusChange}
+                    onDescriptionChange={handleDescriptionChange}
                     onEdit={() => openTaskModal(task)}
                     onDelete={() => handleDeleteTask(task.id)}
                   />
@@ -986,6 +1007,7 @@ export default function App() {
                                     <MarkdownRenderer
                                       content={task.description}
                                       className={isExpanded ? '' : 'line-clamp-3'}
+                                      onToggleContent={(newDesc) => handleDescriptionChange(task.id, newDesc)}
                                     />
                                     {!isExpanded && task.description.length > 80 && (
                                       <span className="text-[10px] text-indigo-500 dark:text-indigo-400 font-medium inline-flex items-center gap-0.5 mt-1">
@@ -1059,6 +1081,7 @@ export default function App() {
                     contextName={contextMap[task.context_id]}
                     projectName={projectMap[task.project_id]}
                     onStatusChange={handleStatusChange}
+                    onDescriptionChange={handleDescriptionChange}
                     onEdit={() => openTaskModal(task)}
                     onDelete={() => handleDeleteTask(task.id)}
                   />
@@ -1757,7 +1780,7 @@ export default function App() {
   );
 }
 
-function TaskRowCard({ task, contextName, projectName, onStatusChange, onEdit, onDelete }) {
+function TaskRowCard({ task, contextName, projectName, onStatusChange, onDescriptionChange, onEdit, onDelete }) {
   const [isExpanded, setIsExpanded] = useState(false);
 
   return (
@@ -1786,6 +1809,7 @@ function TaskRowCard({ task, contextName, projectName, onStatusChange, onEdit, o
             <MarkdownRenderer
               content={task.description}
               className={isExpanded ? '' : 'line-clamp-2 sm:line-clamp-3'}
+              onToggleContent={onDescriptionChange ? (newDesc) => onDescriptionChange(task.id, newDesc) : undefined}
             />
             {task.description.length > 90 && (
               <span className="text-[11px] text-indigo-500 dark:text-indigo-400 hover:underline inline-flex items-center gap-1 mt-1 font-medium">

@@ -2,7 +2,19 @@ import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
-export default function MarkdownRenderer({ content, className = '' }) {
+function toggleCheckboxAtLine(markdown, lineNumber) {
+  const lines = markdown.split('\n');
+  const idx = lineNumber - 1;
+  if (idx < 0 || idx >= lines.length) return markdown;
+
+  lines[idx] = lines[idx].replace(
+    /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/,
+    (_, prefix, state, suffix) => `${prefix}${state === ' ' ? 'x' : ' '}${suffix}`
+  );
+  return lines.join('\n');
+}
+
+export default function MarkdownRenderer({ content, className = '', onToggleContent }) {
   if (!content) return null;
 
   return (
@@ -42,18 +54,26 @@ export default function MarkdownRenderer({ content, className = '' }) {
               </li>
             );
           },
-          input: ({ node, ...props }) => {
+          input: ({ node, disabled, ...props }) => {
             if (props.type === 'checkbox') {
+              const isInteractive = Boolean(onToggleContent && node?.position?.start?.line);
               return (
                 <input
                   {...props}
-                  className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 dark:border-slate-600 text-indigo-600 accent-indigo-600 shrink-0 cursor-default"
-                  readOnly
+                  disabled={!isInteractive}
+                  className={`mt-0.5 h-3.5 w-3.5 rounded border-slate-300 dark:border-slate-600 text-indigo-600 accent-indigo-600 shrink-0 ${
+                    isInteractive ? 'cursor-pointer' : 'cursor-default'
+                  }`}
                   onClick={(e) => e.stopPropagation()}
+                  onChange={() => {
+                    if (isInteractive) {
+                      onToggleContent(toggleCheckboxAtLine(content, node.position.start.line));
+                    }
+                  }}
                 />
               );
             }
-            return <input {...props} />;
+            return <input disabled={disabled} {...props} />;
           },
           p: ({ node, ...props }) => (
             <p {...props} className="my-1 first:mt-0 last:mb-0" />
