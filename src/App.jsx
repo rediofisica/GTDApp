@@ -57,6 +57,8 @@ export default function App() {
   const [editingTask, setEditingTask] = useState(null);
   const [isMetaModalOpen, setIsMetaModalOpen] = useState(false);
   const [showApiModal, setShowApiModal] = useState(false);
+  const [showInboxReminderModal, setShowInboxReminderModal] = useState(false);
+  const hasCheckedStartupInbox = useRef(false);
 
   const [taskForm, setTaskForm] = useState({
     title: '',
@@ -168,8 +170,15 @@ export default function App() {
       setContexts(processedContexts);
     }
 
+    const loadedTasks = tskRes.data || [];
     setProjects(prjRes.data || []);
-    setTasks(tskRes.data || []);
+    setTasks(loadedTasks);
+    if (!hasCheckedStartupInbox.current) {
+      hasCheckedStartupInbox.current = true;
+      if (loadedTasks.some(t => t.status === 'Inbox')) {
+        setShowInboxReminderModal(true);
+      }
+    }
     if (keyRes.data) setApiKey(keyRes.data.api_key);
 
     // Handle saved_links (table or localStorage fallback)
@@ -209,6 +218,8 @@ export default function App() {
   const handleLogout = async () => {
     localStorage.removeItem('google_provider_token');
     setGoogleProviderToken('');
+    hasCheckedStartupInbox.current = false;
+    setShowInboxReminderModal(false);
     await supabase.auth.signOut();
   };
 
@@ -2373,6 +2384,63 @@ export default function App() {
                 </form>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Startup Inbox Reminder Modal */}
+      {showInboxReminderModal && inboxCount > 0 && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="inbox-reminder-title"
+          className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4 z-50"
+        >
+          <div className="bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 id="inbox-reminder-title" className="font-bold text-base sm:text-lg flex items-center gap-2">
+                <Inbox className="w-5 h-5 text-indigo-500" />
+                <span>Elementos pendientes en el Inbox</span>
+              </h3>
+              <button
+                onClick={() => setShowInboxReminderModal(false)}
+                aria-label="Cerrar aviso"
+                className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-800/50 space-y-1.5">
+              <p className="text-sm text-slate-700 dark:text-slate-200">
+                Tienes <span className="font-bold text-indigo-600 dark:text-indigo-400">{inboxCount}</span>{' '}
+                {inboxCount === 1 ? 'elemento en tu Inbox' : 'elementos en tu Inbox'} pendiente{inboxCount === 1 ? '' : 's'} de procesar.
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Revísalo para organizarlos en tus listas GTD o proyectos.
+              </p>
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowInboxReminderModal(false)}
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveView('inbox');
+                  setShowInboxReminderModal(false);
+                }}
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm flex items-center justify-center gap-2 transition-colors"
+              >
+                <Inbox className="w-4 h-4" />
+                <span>Ir al Inbox</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
