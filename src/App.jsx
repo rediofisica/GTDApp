@@ -4,12 +4,13 @@ import VoiceCommandFAB from './components/VoiceCommandFAB';
 import MarkdownRenderer from './components/MarkdownRenderer';
 import StatsView from './components/StatsView';
 import BackupModal from './components/BackupModal';
+import HelpModal from './components/HelpModal';
 import {
   Inbox, Kanban, CheckCircle2, Plus, Search,
   Moon, Sun, LogOut, Key, FolderPlus, Calendar, Trash2, Edit3, Check, X, SlidersHorizontal,
   Maximize2, Minimize2, Bookmark, BookmarkCheck, ExternalLink, Copy, RotateCcw,
   FolderArchive, Link2, EyeOff, Archive, CheckCheck, Folder, Play, CalendarPlus, CalendarCheck, Loader2,
-  BarChart3, Database
+  BarChart3, Database, HelpCircle
 } from 'lucide-react';
 
 const ALL_STATUSES = [
@@ -61,6 +62,7 @@ export default function App() {
   const [isMetaModalOpen, setIsMetaModalOpen] = useState(false);
   const [showApiModal, setShowApiModal] = useState(false);
   const [showBackupModal, setShowBackupModal] = useState(false);
+  const [showHelpModal, setShowHelpModal] = useState(false);
   const [showInboxReminderModal, setShowInboxReminderModal] = useState(false);
   const hasCheckedStartupInbox = useRef(false);
 
@@ -994,6 +996,14 @@ export default function App() {
             title="Cambiar tema"
           >
             {darkMode ? <Sun className="w-4 h-4 text-amber-400"/> : <Moon className="w-4 h-4"/>}
+          </button>
+
+          <button
+            onClick={() => setShowHelpModal(true)}
+            className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+            title="Ayuda y documentación"
+          >
+            <HelpCircle className="w-4 h-4 text-sky-500"/>
           </button>
 
           <button
@@ -2501,6 +2511,11 @@ export default function App() {
         links={links}
         linksTableMissing={linksTableMissing}
         onRestoreSuccess={fetchAllData}
+      />
+
+      <HelpModal
+        isOpen={showHelpModal}
+        onClose={() => setShowHelpModal(false)}
       />
 
       <VoiceCommandFAB apiKey={apiKey} model={geminiModel} onActionSuccess={fetchAllData}/>
