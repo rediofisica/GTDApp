@@ -2,11 +2,13 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from './lib/supabase';
 import VoiceCommandFAB from './components/VoiceCommandFAB';
 import MarkdownRenderer from './components/MarkdownRenderer';
+import StatsView from './components/StatsView';
 import {
   Inbox, Kanban, CheckCircle2, Plus, Search,
   Moon, Sun, LogOut, Key, FolderPlus, Calendar, Trash2, Edit3, Check, X, SlidersHorizontal,
   Maximize2, Minimize2, Bookmark, BookmarkCheck, ExternalLink, Copy, RotateCcw,
-  FolderArchive, Link2, EyeOff, Archive, CheckCheck, Folder, Play, CalendarPlus, CalendarCheck, Loader2
+  FolderArchive, Link2, EyeOff, Archive, CheckCheck, Folder, Play, CalendarPlus, CalendarCheck, Loader2,
+  BarChart3
 } from 'lucide-react';
 
 const ALL_STATUSES = [
@@ -936,6 +938,18 @@ export default function App() {
                 </span>
               )}
             </button>
+
+            <button
+              onClick={() => setActiveView('stats')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+                activeView === 'stats'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+              }`}
+            >
+              <BarChart3 className="w-4 h-4"/>
+              <span>Estadísticas</span>
+            </button>
           </nav>
         </div>
 
@@ -1711,10 +1725,20 @@ export default function App() {
             )}
           </div>
         )}
+
+        {activeView === 'stats' && (
+          <StatsView
+            tasks={tasks}
+            contexts={contexts}
+            projects={projects}
+            links={links}
+            onNavigate={setActiveView}
+          />
+        )}
       </main>
 
-      {/* Mobile Bottom Navigation Bar (5 tabs) */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 z-30 grid grid-cols-5 py-1 pb-safe">
+      {/* Mobile Bottom Navigation Bar (6 tabs) */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 z-30 grid grid-cols-6 py-1 pb-safe">
         <button
           onClick={() => setActiveView('inbox')}
           className={`flex flex-col items-center justify-center gap-0.5 py-1 px-1 transition ${
@@ -1801,6 +1825,18 @@ export default function App() {
             )}
           </div>
           <span className="text-[10px] truncate max-w-[60px]">Enlaces</span>
+        </button>
+
+        <button
+          onClick={() => setActiveView('stats')}
+          className={`flex flex-col items-center justify-center gap-0.5 py-1 px-1 transition ${
+            activeView === 'stats'
+              ? 'text-indigo-600 dark:text-indigo-400 font-semibold'
+              : 'text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          <BarChart3 className="w-5 h-5"/>
+          <span className="text-[10px] truncate max-w-[60px]">Stats</span>
         </button>
       </nav>
 
