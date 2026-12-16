@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#4F46E5" />
+  <!-- Geometric G arc -->
+  <path
+    d="M 355.3 163 A 139 139 0 1 0 389.6 275.3"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="52"
+    stroke-linecap="butt"
+  />
+  <!-- Horizontal bar of G -->
+  <rect x="310" y="262" width="105" height="48" rx="12" fill="#FFFFFF" />
+  <!-- Checkmark inside G -->
+  <path
+    d="M 194 252 L 235 294 L 313 209"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="38"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Emerald accent dot -->
+  <circle cx="355" cy="178" r="26" fill="#10B981" />
+</svg>
