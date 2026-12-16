@@ -3,12 +3,13 @@ import { supabase } from './lib/supabase';
 import VoiceCommandFAB from './components/VoiceCommandFAB';
 import MarkdownRenderer from './components/MarkdownRenderer';
 import StatsView from './components/StatsView';
+import BackupModal from './components/BackupModal';
 import {
   Inbox, Kanban, CheckCircle2, Plus, Search,
   Moon, Sun, LogOut, Key, FolderPlus, Calendar, Trash2, Edit3, Check, X, SlidersHorizontal,
   Maximize2, Minimize2, Bookmark, BookmarkCheck, ExternalLink, Copy, RotateCcw,
   FolderArchive, Link2, EyeOff, Archive, CheckCheck, Folder, Play, CalendarPlus, CalendarCheck, Loader2,
-  BarChart3
+  BarChart3, Database
 } from 'lucide-react';
 
 const ALL_STATUSES = [
@@ -59,6 +60,7 @@ export default function App() {
   const [editingTask, setEditingTask] = useState(null);
   const [isMetaModalOpen, setIsMetaModalOpen] = useState(false);
   const [showApiModal, setShowApiModal] = useState(false);
+  const [showBackupModal, setShowBackupModal] = useState(false);
   const [showInboxReminderModal, setShowInboxReminderModal] = useState(false);
   const hasCheckedStartupInbox = useRef(false);
 
@@ -976,6 +978,14 @@ export default function App() {
             title="API Key para Gemini"
           >
             <Key className="w-4 h-4 text-amber-500"/>
+          </button>
+
+          <button
+            onClick={() => setShowBackupModal(true)}
+            className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+            title="Copia de seguridad local"
+          >
+            <Database className="w-4 h-4 text-emerald-500"/>
           </button>
 
           <button
@@ -2480,6 +2490,18 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <BackupModal
+        isOpen={showBackupModal}
+        onClose={() => setShowBackupModal(false)}
+        session={session}
+        tasks={tasks}
+        contexts={contexts}
+        projects={projects}
+        links={links}
+        linksTableMissing={linksTableMissing}
+        onRestoreSuccess={fetchAllData}
+      />
 
       <VoiceCommandFAB apiKey={apiKey} model={geminiModel} onActionSuccess={fetchAllData}/>
     </div>
