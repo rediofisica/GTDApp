@@ -5,12 +5,13 @@ import MarkdownRenderer from './components/MarkdownRenderer';
 import StatsView from './components/StatsView';
 import BackupModal from './components/BackupModal';
 import HelpModal from './components/HelpModal';
+import ChecklistsView from './components/ChecklistsView';
 import {
   Inbox, Kanban, CheckCircle2, Plus, Search,
   Moon, Sun, LogOut, Key, FolderPlus, Calendar, Trash2, Edit3, Check, X, SlidersHorizontal,
   Maximize2, Minimize2, Bookmark, BookmarkCheck, ExternalLink, Copy, RotateCcw,
   FolderArchive, Link2, EyeOff, Archive, CheckCheck, Folder, Play, CalendarPlus, CalendarCheck, Loader2,
-  BarChart3, Database, HelpCircle
+  BarChart3, Database, HelpCircle, ListChecks
 } from 'lucide-react';
 
 const ALL_STATUSES = [
@@ -37,6 +38,8 @@ export default function App() {
   const [projects, setProjects] = useState([]);
   const [links, setLinks] = useState([]);
   const [linksTableMissing, setLinksTableMissing] = useState(false);
+  const [checklists, setChecklists] = useState([]);
+  const [checklistsTableMissing, setChecklistsTableMissing] = useState(false);
   const [apiKey, setApiKey] = useState('');
   const [geminiModel, setGeminiModel] = useState(() =>
     localStorage.getItem('gemini_model') || 'gemini-3.8-flash'
@@ -148,12 +151,13 @@ export default function App() {
     setLoading(true);
     const userId = session.user.id;
 
-    let [ctxRes, prjRes, tskRes, keyRes, linksRes] = await Promise.all([
+    let [ctxRes, prjRes, tskRes, keyRes, linksRes, checklistsRes] = await Promise.all([
       supabase.from('contexts').select('*').order('name'),
       supabase.from('projects').select('*').order('name'),
       supabase.from('tasks').select('*').order('created_at', { ascending: false }),
       supabase.from('user_api_keys').select('api_key').eq('user_id', userId).single(),
-      supabase.from('saved_links').select('*').order('created_at', { ascending: false })
+      supabase.from('saved_links').select('*').order('created_at', { ascending: false }),
+      supabase.from('checklists').select('*').order('created_at', { ascending: false })
     ]);
 
     // Handle contexts with active fallback from localStorage
@@ -195,6 +199,16 @@ export default function App() {
     } else {
       setLinksTableMissing(false);
       setLinks(linksRes.data || []);
+    }
+
+    // Handle checklists (table or localStorage fallback)
+    if (checklistsRes.error) {
+      setChecklistsTableMissing(true);
+      const localChecklists = JSON.parse(localStorage.getItem('saved_checklists') || '[]');
+      setChecklists(localChecklists);
+    } else {
+      setChecklistsTableMissing(false);
+      setChecklists(checklistsRes.data || []);
     }
 
     setLoading(false);
@@ -733,6 +747,75 @@ export default function App() {
     setTimeout(() => setCopiedLinkId(null), 2000);
   };
 
+  const handleCreateChecklist = async ({ title, content }) => {
+    const nowIso = new Date().toISOString();
+    const localItem = {
+      id: crypto.randomUUID ? crypto.randomUUID() : `chk_${Date.now()}`,
+      user_id: session?.user?.id,
+      title,
+      content: content || '',
+      created_at: nowIso,
+      updated_at: nowIso
+    };
+
+    if (!checklistsTableMissing && session?.user?.id) {
+      const { data, error } = await supabase
+        .from('checklists')
+        .insert({
+          user_id: session.user.id,
+          title,
+          content: content || ''
+        })
+        .select()
+        .single();
+
+      if (!error && data) {
+        setChecklists(prev => [data, ...prev]);
+        return;
+      }
+    }
+
+    setChecklists(prev => {
+      const updated = [localItem, ...prev];
+      localStorage.setItem('saved_checklists', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const handleUpdateChecklist = async (id, patch) => {
+    const nowIso = new Date().toISOString();
+    setChecklists(prev => {
+      const updated = prev.map(c =>
+        c.id === id ? { ...c, ...patch, updated_at: nowIso } : c
+      );
+      if (checklistsTableMissing) {
+        localStorage.setItem('saved_checklists', JSON.stringify(updated));
+      }
+      return updated;
+    });
+
+    if (!checklistsTableMissing) {
+      await supabase
+        .from('checklists')
+        .update({ ...patch, updated_at: nowIso })
+        .eq('id', id);
+    }
+  };
+
+  const handleDeleteChecklist = async (id) => {
+    setChecklists(prev => {
+      const updated = prev.filter(c => c.id !== id);
+      if (checklistsTableMissing) {
+        localStorage.setItem('saved_checklists', JSON.stringify(updated));
+      }
+      return updated;
+    });
+
+    if (!checklistsTableMissing) {
+      await supabase.from('checklists').delete().eq('id', id);
+    }
+  };
+
   const contextMap = useMemo(() => Object.fromEntries(contexts.map(c => [c.id, c.name])), [contexts]);
   const projectMap = useMemo(() => Object.fromEntries(projects.map(p => [p.id, p.name])), [projects]);
 
@@ -939,6 +1022,23 @@ export default function App() {
               {pendingLinksCount > 0 && (
                 <span className="px-1.5 py-0.2 text-[11px] rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 font-semibold">
                   {pendingLinksCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={() => setActiveView('checklists')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+                activeView === 'checklists'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+              }`}
+            >
+              <ListChecks className="w-4 h-4"/>
+              <span>Listas de chequeo</span>
+              {checklists.length > 0 && (
+                <span className="px-1.5 py-0.2 text-[11px] rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                  {checklists.length}
                 </span>
               )}
             </button>
@@ -1746,6 +1846,16 @@ export default function App() {
           </div>
         )}
 
+        {activeView === 'checklists' && (
+          <ChecklistsView
+            checklists={checklists}
+            checklistsTableMissing={checklistsTableMissing}
+            onCreateChecklist={handleCreateChecklist}
+            onUpdateChecklist={handleUpdateChecklist}
+            onDeleteChecklist={handleDeleteChecklist}
+          />
+        )}
+
         {activeView === 'stats' && (
           <StatsView
             tasks={tasks}
@@ -1757,8 +1867,8 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation Bar (6 tabs) */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 z-30 grid grid-cols-6 py-1 pb-safe">
+      {/* Mobile Bottom Navigation Bar (7 tabs) */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 z-30 grid grid-cols-7 py-1 pb-safe">
         <button
           onClick={() => setActiveView('inbox')}
           className={`flex flex-col items-center justify-center gap-0.5 py-1 px-1 transition ${
@@ -1845,6 +1955,18 @@ export default function App() {
             )}
           </div>
           <span className="text-[10px] truncate max-w-[60px]">Enlaces</span>
+        </button>
+
+        <button
+          onClick={() => setActiveView('checklists')}
+          className={`flex flex-col items-center justify-center gap-0.5 py-1 px-1 transition ${
+            activeView === 'checklists'
+              ? 'text-indigo-600 dark:text-indigo-400 font-semibold'
+              : 'text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          <ListChecks className="w-5 h-5"/>
+          <span className="text-[10px] truncate max-w-[60px]">Chequeo</span>
         </button>
 
         <button
@@ -2510,6 +2632,8 @@ export default function App() {
         projects={projects}
         links={links}
         linksTableMissing={linksTableMissing}
+        checklists={checklists}
+        checklistsTableMissing={checklistsTableMissing}
         onRestoreSuccess={fetchAllData}
       />
 

@@ -135,6 +135,22 @@ DROP POLICY IF EXISTS "Aislamiento de enlaces por usuario" ON public.saved_links
 CREATE POLICY "Aislamiento de enlaces por usuario" ON public.saved_links
   FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
+-- 11. Tabla de Listas de Chequeo permanentes (Markdown)
+CREATE TABLE IF NOT EXISTS public.checklists (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL CHECK (char_length(trim(title)) > 0),
+  content TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.checklists ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Aislamiento de checklists por usuario" ON public.checklists;
+CREATE POLICY "Aislamiento de checklists por usuario" ON public.checklists
+  FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
 DROP POLICY IF EXISTS "Lectura y regeneración de API Key propia" ON public.user_api_keys;
 CREATE POLICY "Lectura y regeneración de API Key propia" ON public.user_api_keys
   FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);

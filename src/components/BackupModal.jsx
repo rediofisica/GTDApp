@@ -13,6 +13,8 @@ export default function BackupModal({
   projects = [],
   links = [],
   linksTableMissing = false,
+  checklists = [],
+  checklistsTableMissing = false,
   onRestoreSuccess
 }) {
   const fileInputRef = useRef(null);
@@ -42,7 +44,8 @@ export default function BackupModal({
         contexts,
         projects,
         tasks,
-        saved_links: links
+        saved_links: links,
+        checklists
       }
     };
 
@@ -92,7 +95,8 @@ export default function BackupModal({
         contexts: data.contexts,
         projects: data.projects,
         tasks: data.tasks,
-        saved_links: Array.isArray(data.saved_links) ? data.saved_links : []
+        saved_links: Array.isArray(data.saved_links) ? data.saved_links : [],
+        checklists: Array.isArray(data.checklists) ? data.checklists : []
       });
     } catch (err) {
       setSelectedFileName('');
@@ -126,6 +130,13 @@ export default function BackupModal({
           if (delLinks.error) throw delLinks.error;
         } else {
           localStorage.setItem('saved_links', '[]');
+        }
+
+        if (!checklistsTableMissing) {
+          const delChecklists = await supabase.from('checklists').delete().eq('user_id', userId);
+          if (delChecklists.error) throw delChecklists.error;
+        } else {
+          localStorage.setItem('saved_checklists', '[]');
         }
 
         const delProjects = await supabase.from('projects').delete().eq('user_id', userId);
@@ -261,6 +272,27 @@ export default function BackupModal({
         }
       }
 
+      // 6. Restore checklists
+      if (parsedBackup.checklists.length > 0) {
+        if (checklistsTableMissing) {
+          localStorage.setItem('saved_checklists', JSON.stringify(parsedBackup.checklists));
+        } else {
+          const checklistRows = parsedBackup.checklists.map(c => ({
+            id: c.id,
+            user_id: userId,
+            title: c.title,
+            content: c.content || '',
+            created_at: c.created_at || new Date().toISOString(),
+            updated_at: c.updated_at || new Date().toISOString()
+          }));
+
+          const { error: chkErr } = await supabase
+            .from('checklists')
+            .upsert(checklistRows, { onConflict: 'id' });
+          if (chkErr) throw chkErr;
+        }
+      }
+
       await onRestoreSuccess?.();
       setConfirmReplace(false);
       setParsedBackup(null);
@@ -269,7 +301,7 @@ export default function BackupModal({
 
       setFeedback({
         type: 'success',
-        text: `Restauración completada (${parsedBackup.tasks.length} tareas, ${parsedBackup.projects.length} proyectos, ${parsedBackup.contexts.length} contextos y ${parsedBackup.saved_links.length} enlaces).`
+        text: `Restauración completada (${parsedBackup.tasks.length} tareas, ${parsedBackup.projects.length} proyectos, ${parsedBackup.contexts.length} contextos, ${parsedBackup.saved_links.length} enlaces y ${parsedBackup.checklists.length} listas de chequeo).`
       });
     } catch (err) {
       setFeedback({
@@ -308,7 +340,7 @@ export default function BackupModal({
           <div>
             <h4 className="text-sm font-semibold">Exportar copia de seguridad</h4>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Descarga un archivo <code>.json</code> con {tasks.length} tareas, {projects.length} proyectos, {contexts.length} contextos y {links.length} enlaces.
+              Descarga un archivo <code>.json</code> con {tasks.length} tareas, {projects.length} proyectos, {contexts.length} contextos, {links.length} enlaces y {checklists.length} listas de chequeo.
             </p>
           </div>
           <button
@@ -362,7 +394,7 @@ export default function BackupModal({
                   </p>
                 )}
                 <p className="text-slate-600 dark:text-slate-300">
-                  {parsedBackup.tasks.length} tareas · {parsedBackup.projects.length} proyectos · {parsedBackup.contexts.length} contextos · {parsedBackup.saved_links.length} enlaces
+                  {parsedBackup.tasks.length} tareas · {parsedBackup.projects.length} proyectos · {parsedBackup.contexts.length} contextos · {parsedBackup.saved_links.length} enlaces · {parsedBackup.checklists.length} listas de chequeo
                 </p>
               </div>
 
