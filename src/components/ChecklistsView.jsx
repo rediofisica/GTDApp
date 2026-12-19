@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ListChecks, Plus, Search, RotateCcw, Edit3, Trash2, X, Eye, Code2, AlertTriangle
+  ListChecks, Plus, Search, RotateCcw, Edit3, Trash2, X, Eye, Code2, AlertTriangle, List, Minimize2
 } from 'lucide-react';
 import MarkdownRenderer from './MarkdownRenderer';
 
@@ -59,6 +59,10 @@ export default function ChecklistsView({
   onDeleteChecklist
 }) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [isCompact, setIsCompact] = useState(
+    () => localStorage.getItem('checklists_compact') === 'true'
+  );
+  const [expandedId, setExpandedId] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingChecklist, setEditingChecklist] = useState(null);
   const [title, setTitle] = useState('');
@@ -141,13 +145,36 @@ export default function ChecklistsView({
           </p>
         </div>
 
-        <button
-          onClick={openCreateModal}
-          className="self-start sm:self-auto flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition shadow-sm"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Nueva lista</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => {
+              setIsCompact((prev) => {
+                const next = !prev;
+                localStorage.setItem('checklists_compact', String(next));
+                return next;
+              });
+              setExpandedId(null);
+            }}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border transition ${
+              isCompact
+                ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-500/40 text-indigo-600 dark:text-indigo-300'
+                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+            title="Alternar entre vista normal y vista resumida (solo títulos)"
+          >
+            <List className="w-4 h-4" />
+            <span>Vista resumida</span>
+          </button>
+
+          <button
+            onClick={openCreateModal}
+            className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Nueva lista</span>
+          </button>
+        </div>
       </div>
 
       {checklistsTableMissing && (
@@ -189,31 +216,70 @@ export default function ChecklistsView({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
           {filteredChecklists.map((item) => {
+            const isExpanded = expandedId === item.id;
+            const isCompactCard = isCompact && !isExpanded;
+
+            if (isCompactCard) {
+              return (
+                <div
+                  key={item.id}
+                  onClick={() => setExpandedId(item.id)}
+                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500/60 rounded-xl px-4 py-2.5 shadow-xs transition-all duration-150 cursor-pointer"
+                  title="Clic para abrir y expandir esta lista"
+                >
+                  <h3 className="font-medium text-sm text-slate-900 dark:text-slate-100 leading-snug">
+                    {item.title}
+                  </h3>
+                </div>
+              );
+            }
+
             const { total, checked } = countCheckboxes(item.content);
             const pct = total > 0 ? Math.round((checked / total) * 100) : 0;
 
             return (
               <div
                 key={item.id}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm flex flex-col gap-3"
+                className={`bg-white dark:bg-slate-900 border rounded-2xl p-4 shadow-sm flex flex-col gap-3 ${
+                  isCompact && isExpanded
+                    ? 'border-indigo-500 ring-2 ring-indigo-500/30'
+                    : 'border-slate-200 dark:border-slate-800'
+                }`}
               >
                 {/* Card Header */}
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-semibold text-sm sm:text-base text-slate-900 dark:text-slate-100 leading-snug">
+                    <h3
+                      onClick={() => isCompact && setExpandedId(null)}
+                      className={`font-semibold text-sm sm:text-base text-slate-900 dark:text-slate-100 leading-snug ${
+                        isCompact ? 'cursor-pointer hover:text-indigo-500' : ''
+                      }`}
+                    >
                       {item.title}
                     </h3>
-                    {total > 0 && (
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
-                          checked === total
-                            ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
-                            : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300'
-                        }`}
-                      >
-                        {checked}/{total}
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {total > 0 && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                            checked === total
+                              ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300'
+                          }`}
+                        >
+                          {checked}/{total}
+                        </span>
+                      )}
+                      {isCompact && isExpanded && (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedId(null)}
+                          className="p-1 text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/70 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/70 transition"
+                          title="Contraer a vista resumida"
+                        >
+                          <Minimize2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {total > 0 && (
